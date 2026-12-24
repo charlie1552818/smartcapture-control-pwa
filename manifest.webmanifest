@@ -1,0 +1,19 @@
+{
+  "name": "SmartCapture · 飞触双端视觉与机械臂控制工作台",
+  "short_name": "SmartCapture",
+  "description": "手机与电脑双可移植视觉拍摄端、计算伺服控制端、WebRTC/UDP/串口通信与 3D 机械臂仿真实验应用",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e1522",
+  "theme_color": "#132136",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

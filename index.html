@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#132136" />
+  <title>SmartCapture · 飞触双端视觉与机械臂控制工作台</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icon.svg" alt="SmartCapture 图标" />
+      <div>
+        <h1>SmartCapture · 飞触双端视觉与控制工作台</h1>
+        <div class="sub">手机与电脑双可移植 PWA · WebRTC 点对点 · 局域网计算网关 · USB 串口直控 ESP32</div>
+      </div>
+    </div>
+    <nav class="nav-tabs" aria-label="功能模式切换">
+      <button type="button" class="tab-btn active" data-tab="sim">3D 机械臂仿真与六模型</button>
+      <button type="button" class="tab-btn" data-tab="vision">视觉拍摄端</button>
+      <button type="button" class="tab-btn" data-tab="compute">计算与控制端</button>
+      <button type="button" class="tab-btn" data-tab="report">实验数据与支架规格</button>
+    </nav>
+    <button type="button" id="btnInstallPwa" class="install-btn" style="display:none">安装为桌面或手机应用</button>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: Interactive 3D Visual-Servoing Simulation Lab -->
+    <section id="tab-sim" class="panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>3D 众灵 PRJ25098 机械臂视觉伺服仿真与高频录制</span>
+            <span id="simPhaseBadge" class="badge">待机</span>
+          </h2>
+          <div class="viewport-wrap">
+            <canvas id="simCanvas" width="640" height="360"></canvas>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric"><div class="k">当前阶段</div><div class="v" id="simPhaseText">IDLE</div></div>
+            <div class="metric"><div class="k">正面法线夹角</div><div class="v" id="simFrontAngle">0.0°</div></div>
+            <div class="metric"><div class="k">绕盒公转角</div><div class="v" id="simOrbitAngle">0.0°</div></div>
+            <div class="metric"><div class="k">清晰度指标</div><div class="v" id="simSharpness">0</div></div>
+            <div class="metric"><div class="k">中央 60% 占比</div><div class="v" id="simCenter60">0%</div></div>
+            <div class="metric"><div class="k">实时帧率</div><div class="v" id="simFps">30.0 FPS</div></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h2><span>策略模型组合与任务控制</span><span id="simModelBadge" class="badge ok">VitTrack+U2Netp</span></h2>
+            <div class="row">
+              <label for="simModelSelect">选择模型策略</label>
+              <select id="simModelSelect" style="flex:1">
+                <option value="VitTrack+U2Netp+PBVS">1. VitTrack ONNX + U2Netp + PBVS</option>
+                <option value="NanoTrackV3+PD">2. NanoTrack V3 ONNX + PD 伺服</option>
+                <option value="ViT+ACT">3. ViT 特征 + ACT 动作分块与时序集成</option>
+                <option value="SmolVLA-Flow">4. SmolVLA 语言条件流匹配与异步队列</option>
+                <option value="Pi0-FlowVLA">5. Pi0 流匹配视觉语言动作策略</option>
+                <option value="DiffusionPolicy-DDIM">6. Diffusion Policy DDIM 去噪动作块</option>
+              </select>
+            </div>
+            <div class="row">
+              <button type="button" id="btnSimStart" class="btn btn-primary">启动正侧面全自动拍片</button>
+              <button type="button" id="btnSimReset" class="btn">随机重排盒子位姿</button>
+              <button type="button" id="btnSimOcclude" class="btn btn-warn">模拟镜头遮挡急停</button>
+            </div>
+            <div class="row">
+              <button type="button" id="btnSimRecStart" class="btn btn-ok">同步录制 30 FPS 视频</button>
+              <button type="button" id="btnSimRecStop" class="btn btn-danger" disabled>停止并下载视频</button>
+              <a id="simVideoDownload" class="btn" style="display:none" download="feichu_sim_30fps.webm">下载刚才录制的视频</a>
+            </div>
+            <h3>众灵机械臂四轴实时输出</h3>
+            <div class="metrics-grid">
+              <div class="metric"><div class="k">0号底座 Yaw</div><div class="v" id="simJ0">1500 us</div></div>
+              <div class="metric"><div class="k">1号大臂</div><div class="v" id="simJ1">1500 us</div></div>
+              <div class="metric"><div class="k">2号小臂</div><div class="v" id="simJ2">1500 us</div></div>
+              <div class="metric"><div class="k">3号腕部 Pitch</div><div class="v" id="simJ3">1500 us</div></div>
+            </div>
+            <h3>任务书条款实时核对</h3>
+            <div id="simQaBox" class="log-box">点击「启动正侧面全自动拍片」，系统将从随机偏斜位姿寻找正面商标并居中对正，随后持续高频拍摄，再绕商品公转超过 25 度切换右侧面纹理继续拍摄。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Vision Capture Node (Phone / PC Real Camera + WebRTC / HTTP Push) -->
+    <section id="tab-vision" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>视觉拍摄端摄像头与高频推流</span>
+            <span id="visionConnBadge" class="badge">摄像头未开启</span>
+          </h2>
+          <div class="viewport-wrap">
+            <video id="visionVideo" autoplay playsinline muted></video>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <select id="visionFacing">
+              <option value="environment">后置主摄像头</option>
+              <option value="user">前置或电脑摄像头</option>
+            </select>
+            <button type="button" id="btnStartCam" class="btn btn-primary">开启实时摄像头</button>
+            <button type="button" id="btnStopCam" class="btn btn-danger" disabled>关闭摄像头</button>
+            <button type="button" id="btnVisionLocalRec" class="btn btn-ok" disabled>本机录制视频</button>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric"><div class="k">分辨率</div><div class="v" id="visionRes">--</div></div>
+            <div class="metric"><div class="k">推流计数</div><div class="v" id="visionSentCnt">0</div></div>
+            <div class="metric"><div class="k">远程命令状态</div><div class="v" id="visionRemoteState">待机</div></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h2><span>方式一：WebRTC 手机与电脑直连</span><span id="rtcVisionBadge" class="badge">未配对</span></h2>
+            <p style="font-size:12px;color:var(--muted);margin:0 0 8px">在 GitHub Pages HTTPS 环境下直接发起点对点视频流与双向控制通道。步骤一：拍摄端点击生成邀请码并复制给计算端；步骤二：把计算端返回的应答码粘贴到下方点击确认连接。</p>
+            <div class="row">
+              <button type="button" id="btnRtcCreateOffer" class="btn btn-primary">1. 生成拍摄端邀请码</button>
+              <button type="button" id="btnRtcCopyOffer" class="btn">复制邀请码</button>
+            </div>
+            <textarea id="rtcOfferOut" rows="3" placeholder="点击生成邀请码后，此处出现可复制的完整连接码"></textarea>
+            <div class="row" style="margin-top:8px">
+              <button type="button" id="btnRtcApplyAnswer" class="btn btn-ok">2. 填入计算端应答码并连接</button>
+            </div>
+            <textarea id="rtcAnswerIn" rows="3" placeholder="粘贴计算端返回的应答码"></textarea>
+          </div>
+
+          <div class="card">
+            <h2><span>方式二：推送至局域网计算网关</span><span id="httpPushBadge" class="badge">未启动</span></h2>
+            <div class="row">
+              <label for="visionBridgeUrl">计算网关地址</label>
+              <input id="visionBridgeUrl" type="text" value="http://127.0.0.1:8790" style="flex:1" />
+              <input id="visionPushFps" type="number" value="15" min="2" max="30" style="width:68px" />
+              <label for="visionPushFps">FPS</label>
+            </div>
+            <div class="row">
+              <button type="button" id="btnStartHttpPush" class="btn btn-primary">开始向网关推送帧</button>
+              <button type="button" id="btnStopHttpPush" class="btn btn-danger" disabled>停止推送</button>
+              <button type="button" id="btnRoomPushOffer" class="btn">经网关自动交换信令</button>
+            </div>
+            <div id="visionLog" class="log-box">等待开启摄像头或建立连接。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Compute & Control Node (Receive Video -> Detect Box -> Control ESP32/Arm) -->
+    <section id="tab-compute" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>计算与控制端实时识别画面</span>
+            <span id="computeStateBadge" class="badge">等待画面输入</span>
+          </h2>
+          <div class="viewport-wrap">
+            <canvas id="computeCanvas" width="640" height="360"></canvas>
+          </div>
+          <video id="remoteVideoHidden" autoplay playsinline muted style="display:none"></video>
+          <div class="metrics-grid">
+            <div class="metric"><div class="k">识别朝向</div><div class="v" id="compFace">--</div></div>
+            <div class="metric"><div class="k">中心偏移 X / Y</div><div class="v" id="compOffset">0.00 / 0.00</div></div>
+            <div class="metric"><div class="k">估算偏航角</div><div class="v" id="compAngle">0.0°</div></div>
+            <div class="metric"><div class="k">拉普拉斯清晰度</div><div class="v" id="compSharp">0</div></div>
+            <div class="metric"><div class="k">下发控制包</div><div class="v" id="compCmdCnt">0</div></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button type="button" id="btnCompAutoServo" class="btn btn-primary">开启视觉反馈自动跟拍</button>
+            <button type="button" id="btnCompRemoteRecStart" class="btn btn-ok">命令拍摄端开始录像</button>
+            <button type="button" id="btnCompRemoteRecStop" class="btn btn-danger">命令拍摄端停止录像</button>
+            <button type="button" id="btnCompLocalRecord" class="btn">录制计算端叠加视频</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h2><span>真实硬件控制出口</span><span id="serialBadge" class="badge">串口未连接</span></h2>
+            <div class="row">
+              <button type="button" id="btnConnectSerial" class="btn btn-primary">连接 ESP32 USB 串口直控</button>
+              <button type="button" id="btnSerialStop" class="btn btn-danger">发送急停 #255PDST!</button>
+            </div>
+            <div class="row">
+              <label for="computeBridgeUrl">局域网网关</label>
+              <input id="computeBridgeUrl" type="text" value="http://127.0.0.1:8790" style="flex:1" />
+              <button type="button" id="btnPollBridge" class="btn">拉取网关实时画面</button>
+            </div>
+            <h3>手动微调与机位下发</h3>
+            <div class="row">
+              <div class="dpad">
+                <div></div>
+                <button type="button" class="btn" data-arm-cmd="up">抬腕 ↑</button>
+                <div></div>
+                <button type="button" class="btn" data-arm-cmd="left">左转 ←</button>
+                <button type="button" class="btn btn-danger" data-arm-cmd="stop">急停</button>
+                <button type="button" class="btn" data-arm-cmd="right">右转 →</button>
+                <div></div>
+                <button type="button" class="btn" data-arm-cmd="down">低腕 ↓</button>
+                <div></div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <button type="button" class="btn btn-primary" data-vp="front">正面商标机位</button>
+                <button type="button" class="btn btn-primary" data-vp="side">右侧面纹理机位</button>
+                <button type="button" class="btn" data-vp="home">机械臂直立复位</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2><span>接收拍摄端 WebRTC 邀请码</span><span id="rtcComputeBadge" class="badge">未连接</span></h2>
+            <textarea id="rtcOfferIn" rows="3" placeholder="粘贴拍摄端生成的邀请码"></textarea>
+            <div class="row" style="margin-top:6px">
+              <button type="button" id="btnRtcAcceptOffer" class="btn btn-primary">生成计算端应答码</button>
+              <button type="button" id="btnRtcCopyAnswer" class="btn">复制应答码</button>
+              <button type="button" id="btnRoomJoinOffer" class="btn">从网关读取邀请</button>
+            </div>
+            <textarea id="rtcAnswerOut" rows="3" placeholder="将生成的应答码复制回拍摄端粘贴即可建立视频与控制连接"></textarea>
+            <div id="computeLog" class="log-box" style="margin-top:8px">控制端就绪，支持 WebRTC 直连、局域网 UDP 9876 转发与 USB Web Serial 串口控制。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Benchmark Data & Bracket Spec -->
+    <section id="tab-report" class="panel">
+      <div class="card">
+        <h2><span>六种主流视觉与 VLA 模型组合实测对比</span><span class="badge ok">30 FPS 仿真环境</span></h2>
+        <div style="overflow-x:auto">
+          <table class="data-table" id="benchmarkTable">
+            <thead>
+              <tr>
+                <th>模型组合</th>
+                <th>通过率</th>
+                <th>中央 60% 占比</th>
+                <th>正面法线夹角</th>
+                <th>侧面公转角</th>
+                <th>正面/侧面连续清晰</th>
+                <th>单帧耗时</th>
+                <th>动作抖动</th>
+                <th>端侧或 4090D 部署定位</th>
+              </tr>
+            </thead>
+            <tbody id="benchmarkTbody"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:12px">
+          <img src="./assets/model_comparison_6methods.png" alt="六种主流模型仿真对比图" style="width:100%;border-radius:6px;border:1px solid var(--border)" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span>众灵 PRJ25098 夹爪六孔手机支架结构与力矩参数</span><span class="badge ok">Blender 5.2 水密 STL</span></h2>
+        <div style="margin-bottom:12px">
+          <img src="./assets/render_4view_sheet.png" alt="众灵 PRJ25098 六孔手机支架四视图" style="width:100%;border-radius:6px;border:1px solid var(--border)" />
+        </div>
+        <div style="overflow-x:auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>手机型号</th>
+                <th>机身尺寸 mm</th>
+                <th>裸机质量</th>
+                <th>含支架总载重</th>
+                <th>折叠力臂 165 mm 静力矩</th>
+                <th>伸展力臂 280 mm 静力矩</th>
+                <th>装载建议</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>小米 9</td><td>157.5 × 74.67 × 7.61</td><td>173.0 g</td><td>235.2 g</td><td>3.88 kg·cm</td><td>6.59 kg·cm</td><td>最轻推荐作为上臂拍摄机</td></tr>
+              <tr><td>Redmi Note 13 Pro</td><td>161.15 × 74.24 × 7.98</td><td>187.0 g</td><td>249.2 g</td><td>4.11 kg·cm</td><td>6.98 kg·cm</td><td>次选上臂拍摄机，已验 MiniCam</td></tr>
+              <tr><td>Redmi K40 Pro</td><td>163.70 × 76.40 × 7.80</td><td>196.0 g</td><td>258.2 g</td><td>4.26 kg·cm</td><td>7.23 kg·cm</td><td>放桌面作骁龙 888 计算端</td></tr>
+              <tr><td>Redmi Note 14 Pro+</td><td>162.53 × 74.67 × 8.66</td><td>210.8 g</td><td>273.0 g</td><td>4.50 kg·cm</td><td>7.64 kg·cm</td><td>偏重，建议放桌面作计算端</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
